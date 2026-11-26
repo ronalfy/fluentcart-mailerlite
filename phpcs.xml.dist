@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<ruleset name="MailerLite for FluentCart">
+	<description>WordPress Coding Standards for MailerLite for FluentCart.</description>
+	<file>.</file>
+	<exclude-pattern>vendor/*</exclude-pattern>
+	<exclude-pattern>node_modules/*</exclude-pattern>
+	<exclude-pattern>tests/*</exclude-pattern>
+	<exclude-pattern>*.js</exclude-pattern>
+
+	<rule ref="WordPress">
+		<exclude name="WordPress.Files.FileName"/>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="mediaron"/>
+				<element value="MediaRon"/>
+			</property>
+		</properties>
+	</rule>
+
+	<config name="text_domain" value="mediaron-fluentcart-mailerlite"/>
+	<config name="minimum_supported_wp_version" value="6.5"/>
+</ruleset>

@@ -1,0 +1,23 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "mediaron/mailerlite-checkout-opt-in",
+	"title": "MailerLite checkout opt-in",
+	"category": "fluent-cart",
+	"description": "Optional marketing checkbox for a FluentCart checkout.",
+	"textdomain": "mediaron-fluentcart-mailerlite",
+	"ancestor": [ "fluent-cart/checkout" ],
+	"attributes": {
+		"label": {
+			"type": "string",
+			"default": "Keep me informed about product news, updates, and special offers."
+		}
+	},
+	"supports": {
+		"html": false,
+		"spacing": {
+			"margin": true,
+			"padding": true
+		}
+	}
+}
