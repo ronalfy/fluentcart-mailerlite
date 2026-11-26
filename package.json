@@ -1,0 +1,10 @@
+{
+	"name": "mediaron-fluentcart-mailerlite",
+	"version": "1.0.0",
+	"private": true,
+	"description": "MailerLite checkout opt-in for FluentCart.",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"zip": "bash scripts/zip.sh"
+	}
+}
