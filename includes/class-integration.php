@@ -38,10 +38,35 @@ class Integration extends BaseIntegrationManager {
 	 */
 	public function register_hooks() {
 		add_action( 'fluent_cart/register_integration_action', array( $this, 'register' ) );
+		add_filter( 'fluent_cart/integration/addons', array( $this, 'register_addon' ) );
 		add_filter( 'fluent_cart/integration/global_integration_settings_mailerlite', array( $this, 'global_values' ) );
 		add_filter( 'fluent_cart/integration/global_integration_fields_mailerlite', array( $this, 'global_fields' ) );
 		add_action( 'fluent_cart/integration/save_global_integration_settings_mailerlite', array( $this, 'save_global' ) );
 		add_action( 'fluent_cart/integration/authenticate_global_credentials_mailerlite', array( $this, 'save_global' ) );
+		add_filter( 'rest_pre_dispatch', array( $this, 'serve_global_settings' ), 10, 3 );
+	}
+
+	/**
+	 * Add the module card on FluentCart → Integrations.
+	 *
+	 * @param array $addons Addon cards.
+	 * @return array
+	 */
+	public function register_addon( $addons ) {
+		if ( ! is_array( $addons ) ) {
+			$addons = array();
+		}
+
+		$addons['mailerlite'] = array(
+			'title'       => __( 'MailerLite', 'mediaron-fluentcart-mailerlite' ),
+			'description' => __( 'Subscribe customers who opt in at checkout after their first paid order.', 'mediaron-fluentcart-mailerlite' ),
+			'logo'        => $this->logo,
+			'enabled'     => Settings::is_connected(),
+			'categories'  => array( 'crm', 'marketing' ),
+			'config_url'  => admin_url( 'admin.php?page=fluent-cart#/integrations/mailerlite' ),
+		);
+
+		return $addons;
 	}
 
 	/**
@@ -117,6 +142,83 @@ class Integration extends BaseIntegrationManager {
 					'tips'        => __( 'A blank value keeps the current token. An invalid replacement is discarded.', 'mediaron-fluentcart-mailerlite' ),
 				),
 			),
+			'valid_message'      => __( 'Your API Key is valid', 'mediaron-fluentcart-mailerlite' ),
+			'invalid_message'    => __( 'Your API Key is not valid', 'mediaron-fluentcart-mailerlite' ),
+		);
+	}
+
+	/**
+	 * Serve the connection screen in the shape FluentCart's admin script reads.
+	 *
+	 * The script treats the JSON body as an HTTP response and reads
+	 * `data.integration` and `data.settings`. FluentCart sends those keys at
+	 * the top level, which leaves the screen on "Something is wrong!".
+	 *
+	 * @param mixed            $result  Short-circuit result.
+	 * @param \WP_REST_Server  $server  REST server.
+	 * @param \WP_REST_Request $request Request.
+	 * @return mixed|\WP_REST_Response
+	 */
+	public function serve_global_settings( $result, $server, $request ) {
+		unset( $server );
+		if ( null !== $result || ! $request instanceof \WP_REST_Request ) {
+			return $result;
+		}
+
+		$route  = (string) $request->get_route();
+		$suffix = '/integration/global-settings';
+		if ( strlen( $route ) < strlen( $suffix ) || substr( $route, -strlen( $suffix ) ) !== $suffix ) {
+			return $result;
+		}
+		if ( 'mailerlite' !== (string) $request->get_param( 'settings_key' ) ) {
+			return $result;
+		}
+
+		$method = strtoupper( (string) $request->get_method() );
+		if ( 'GET' === $method ) {
+			if ( ! Plugin::current_user_can_view() ) {
+				return new \WP_REST_Response(
+					array(
+						'message' => __( 'You are not allowed to view MailerLite settings.', 'mediaron-fluentcart-mailerlite' ),
+					),
+					403
+				);
+			}
+
+			return new \WP_REST_Response(
+				array(
+					'data' => array(
+						'integration' => $this->global_values(),
+						'settings'    => $this->global_fields(),
+					),
+				),
+				200
+			);
+		}
+
+		if ( 'POST' !== $method ) {
+			return $result;
+		}
+
+		$payload = $request->get_json_params();
+		if ( ! is_array( $payload ) ) {
+			$payload = $request->get_params();
+		}
+		$saved = $this->save_result( $payload );
+		if ( ! $saved['ok'] ) {
+			return new \WP_REST_Response(
+				array(
+					'message' => $saved['message'],
+				),
+				$saved['code']
+			);
+		}
+
+		return new \WP_REST_Response(
+			array(
+				'data' => $saved['body'],
+			),
+			$saved['code']
 		);
 	}
 
@@ -127,13 +229,28 @@ class Integration extends BaseIntegrationManager {
 	 * @return void
 	 */
 	public function save_global( $payload ) {
-		if ( ! Plugin::current_user_can_manage() ) {
+		$result = $this->save_result( is_array( $payload ) ? $payload : array() );
+		if ( ! $result['ok'] ) {
 			wp_send_json(
 				array(
-					'message' => __( 'You are not allowed to change MailerLite settings.', 'mediaron-fluentcart-mailerlite' ),
+					'message' => $result['message'],
 				),
-				403
+				$result['code']
 			);
+		}
+
+		wp_send_json( $result['body'], $result['code'] );
+	}
+
+	/**
+	 * Verify or disconnect a token and describe the outcome.
+	 *
+	 * @param array $payload Request payload.
+	 * @return array ok, code, message, and body.
+	 */
+	private function save_result( array $payload ) {
+		if ( ! Plugin::current_user_can_manage() ) {
+			return $this->save_error( __( 'You are not allowed to change MailerLite settings.', 'mediaron-fluentcart-mailerlite' ), 403 );
 		}
 
 		$integration = isset( $payload['integration'] ) && is_array( $payload['integration'] ) ? $payload['integration'] : array();
@@ -141,23 +258,21 @@ class Integration extends BaseIntegrationManager {
 
 		if ( Settings::uses_constant() ) {
 			if ( $disconnect ) {
-				wp_send_json(
-					array(
-						'message' => __( 'The API token is defined by MEDIARON_MAILERLITE_API_KEY. Remove that constant to disconnect.', 'mediaron-fluentcart-mailerlite' ),
-					),
-					400
-				);
+				return $this->save_error( __( 'The API token is defined by MEDIARON_MAILERLITE_API_KEY. Remove that constant to disconnect.', 'mediaron-fluentcart-mailerlite' ), 400 );
 			}
-			$this->respond_to_verification( Settings::token(), false );
+			return $this->verification_result( Settings::token(), false );
 		}
 
 		if ( $disconnect ) {
 			Settings::disconnect();
-			wp_send_json(
-				array(
+			return array(
+				'ok'      => true,
+				'code'    => 200,
+				'message' => '',
+				'body'    => array(
 					'message' => __( 'MailerLite has been disconnected.', 'mediaron-fluentcart-mailerlite' ),
 					'status'  => false,
-				)
+				),
 			);
 		}
 
@@ -167,34 +282,24 @@ class Integration extends BaseIntegrationManager {
 		$token    = '' === $posted ? $existing : $posted;
 
 		if ( '' === $token ) {
-			wp_send_json(
-				array(
-					'message' => __( 'Enter a MailerLite API token.', 'mediaron-fluentcart-mailerlite' ),
-				),
-				422
-			);
+			return $this->save_error( __( 'Enter a MailerLite API token.', 'mediaron-fluentcart-mailerlite' ), 422 );
 		}
 
-		$this->respond_to_verification( $token, '' !== $posted );
+		return $this->verification_result( $token, '' !== $posted );
 	}
 
 	/**
 	 * Verify a token and store it only after MailerLite accepts it.
 	 *
-	 * @param string $token    Token to verify.
-	 * @param bool   $replace  Whether this is a newly submitted token.
-	 * @return void
+	 * @param string $token   Token to verify.
+	 * @param bool   $replace Whether this is a newly submitted token.
+	 * @return array
 	 */
-	private function respond_to_verification( $token, $replace ) {
+	private function verification_result( $token, $replace ) {
 		$client = new Api_Client( $token );
 		$valid  = $client->verify();
 		if ( is_wp_error( $valid ) ) {
-			wp_send_json(
-				array(
-					'message' => $valid->get_error_message(),
-				),
-				422
-			);
+			return $this->save_error( $valid->get_error_message(), 422 );
 		}
 
 		if ( $replace && ! Settings::uses_constant() ) {
@@ -203,19 +308,41 @@ class Integration extends BaseIntegrationManager {
 
 		$groups = Settings::refresh_groups();
 		if ( is_wp_error( $groups ) ) {
-			wp_send_json(
-				array(
+			return array(
+				'ok'      => true,
+				'code'    => 200,
+				'message' => '',
+				'body'    => array(
 					'message' => __( 'The token was accepted, but MailerLite groups could not be refreshed. The saved token was kept.', 'mediaron-fluentcart-mailerlite' ),
 					'status'  => true,
-				)
+				),
 			);
 		}
 
-		wp_send_json(
-			array(
+		return array(
+			'ok'      => true,
+			'code'    => 200,
+			'message' => '',
+			'body'    => array(
 				'message' => __( 'MailerLite is connected.', 'mediaron-fluentcart-mailerlite' ),
 				'status'  => true,
-			)
+			),
+		);
+	}
+
+	/**
+	 * Build a failed save result.
+	 *
+	 * @param string $message Error text.
+	 * @param int    $code    HTTP status.
+	 * @return array
+	 */
+	private function save_error( $message, $code ) {
+		return array(
+			'ok'      => false,
+			'code'    => (int) $code,
+			'message' => $message,
+			'body'    => array(),
 		);
 	}
 

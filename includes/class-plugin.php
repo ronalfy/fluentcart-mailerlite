@@ -104,8 +104,28 @@ class Plugin {
 	 * @return bool
 	 */
 	public static function current_user_can_manage() {
+		return self::current_user_has_integration_permission( 'integrations/manage' );
+	}
+
+	/**
+	 * Whether the current user may view integration settings.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_can_view() {
+		return self::current_user_has_integration_permission( 'integrations/view' )
+			|| self::current_user_can_manage();
+	}
+
+	/**
+	 * Check one FluentCart integration permission.
+	 *
+	 * @param string $permission Permission slug.
+	 * @return bool
+	 */
+	private static function current_user_has_integration_permission( $permission ) {
 		if ( class_exists( '\FluentCart\App\Services\Permission\PermissionManager' ) ) {
-			return \FluentCart\App\Services\Permission\PermissionManager::hasPermission( 'integrations/manage' );
+			return \FluentCart\App\Services\Permission\PermissionManager::hasPermission( $permission );
 		}
 
 		return current_user_can( 'manage_options' );
