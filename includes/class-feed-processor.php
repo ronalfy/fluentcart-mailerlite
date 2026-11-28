@@ -82,8 +82,8 @@ class Feed_Processor {
 		}
 
 		$fields = array();
-		$first  = trim( (string) $order->customer->first_name );
-		$last   = trim( (string) $order->customer->last_name );
+		$first  = sanitize_text_field( (string) $order->customer->first_name );
+		$last   = sanitize_text_field( (string) $order->customer->last_name );
 		if ( '' !== $first ) {
 			$fields['name'] = $first;
 		}

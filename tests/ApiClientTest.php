@@ -159,6 +159,63 @@ class ApiClientTest extends TestCase {
 	}
 
 	/**
+	 * Group names from MailerLite are stored as plain text.
+	 */
+	public function test_group_names_are_plain_text() {
+		$client = $this->client(
+			function () {
+				return $this->response(
+					200,
+					'{"data":[{"id":"11","name":"VIP <b>list</b>"}],"meta":{"last_page":1}}'
+				);
+			}
+		);
+
+		$groups = $client->list_groups();
+		$this->assertSame( 'VIP list', $groups[0]['name'] );
+	}
+
+	/**
+	 * Customer names cannot carry markup or line breaks into the API body.
+	 */
+	public function test_subscriber_names_are_plain_text() {
+		$payload = Api_Client::subscriber_payload(
+			'customer@example.com',
+			array(
+				'name'      => "Jane\n<script>",
+				'last_name' => 'Doe <b>x</b>',
+			),
+			array( '11' )
+		);
+
+		$this->assertSame( 'Jane', $payload['fields']['name'] );
+		$this->assertSame( 'Doe x', $payload['fields']['last_name'] );
+	}
+
+	/**
+	 * A token with a header break is refused before the HTTP call.
+	 */
+	public function test_token_with_line_break_is_not_sent() {
+		$called = false;
+		$client = new Api_Client(
+			"secret\r\nX-Injected: 1",
+			function () use ( &$called ) {
+				$called = true;
+				return new \WP_Error( 'should-not-run', 'no' );
+			}
+		);
+
+		$result = $client->verify();
+		$this->assertFalse( $called );
+		$this->assertInstanceOf( 'WP_Error', $result );
+		$this->assertSame( 'mailerlite_auth', $result->get_error_code() );
+		$this->assertStringNotContainsString( 'secret', $result->get_error_message() );
+		$this->assertStringNotContainsString( 'X-Injected', $result->get_error_message() );
+		$this->assertFalse( Api_Client::is_usable_token( "secret\r\nX-Injected: 1" ) );
+		$this->assertTrue( Api_Client::is_usable_token( 'secret-token' ) );
+	}
+
+	/**
 	 * Retry delays follow the plan and honor a longer Retry-After.
 	 */
 	public function test_retry_delay() {
@@ -191,20 +248,47 @@ class ApiClientTest extends TestCase {
 			)
 		);
 
-		$record = Consent::parse_request(
-			array(
-				'mediaron_mailerlite_consent'        => 'yes',
-				'mediaron_mailerlite_consent_label'  => 'News <b>please</b>',
-				'mediaron_mailerlite_consent_source' => 'checkout-block',
-				'billing_email'                      => 'Customer@Example.com',
-			)
-		);
+		$record = Consent::parse_request( $this->consent_request() );
 
 		$this->assertTrue( $record['consent'] );
 		$this->assertSame( 'customer@example.com', $record['email'] );
 		$this->assertSame( 'News please', $record['label'] );
 		$this->assertSame( 'checkout-block', $record['source'] );
 		$this->assertArrayNotHasKey( 'ip', $record );
+
+		$forged = $this->consent_request(
+			array(
+				'mediaron_mailerlite_consent_label' => 'A different promise',
+			)
+		);
+		$this->assertNull( Consent::parse_request( $forged ) );
+
+		$unsigned = $this->consent_request();
+		unset( $unsigned['mediaron_mailerlite_consent_nonce'] );
+		$this->assertNull( Consent::parse_request( $unsigned ) );
+	}
+
+	/**
+	 * Place-order fields for a checked box, including the rendered proof.
+	 *
+	 * The posted label still contains markup. The signature is of the cleaned
+	 * label the checkbox actually showed.
+	 *
+	 * @param array $overrides Fields to replace.
+	 * @return array
+	 */
+	private function consent_request( array $overrides = array() ) {
+		$label   = 'News please';
+		$source  = 'checkout-block';
+		$request = array(
+			'mediaron_mailerlite_consent'        => 'yes',
+			'mediaron_mailerlite_consent_label'  => 'News <b>please</b>',
+			'mediaron_mailerlite_consent_source' => $source,
+			'mediaron_mailerlite_consent_nonce'  => wp_create_nonce( 'mediaron_mailerlite_consent' ),
+			'mediaron_mailerlite_consent_sig'    => wp_hash( $label . '|' . $source ),
+			'billing_email'                      => 'Customer@Example.com',
+		);
+		return array_merge( $request, $overrides );
 	}
 
 	/**

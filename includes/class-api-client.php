@@ -56,6 +56,23 @@ class Api_Client {
 	}
 
 	/**
+	 * Whether a token can be sent in an Authorization header.
+	 *
+	 * Empty values, whitespace, and control characters are rejected so a pasted
+	 * token cannot break the header.
+	 *
+	 * @param string $token API token.
+	 * @return bool
+	 */
+	public static function is_usable_token( $token ) {
+		$token = (string) $token;
+		if ( '' === $token ) {
+			return false;
+		}
+		return ! preg_match( '/[\s\x00-\x1F\x7F]/', $token );
+	}
+
+	/**
 	 * Keep a MailerLite group id as a decimal string.
 	 *
 	 * @param mixed $id Raw id.
@@ -94,7 +111,7 @@ class Api_Client {
 			if ( ! isset( $fields[ $key ] ) ) {
 				continue;
 			}
-			$value = trim( (string) $fields[ $key ] );
+			$value = sanitize_text_field( (string) $fields[ $key ] );
 			if ( '' !== $value ) {
 				$clean[ $key ] = $value;
 			}
@@ -148,7 +165,7 @@ class Api_Client {
 				}
 				$groups[] = array(
 					'id'   => $id,
-					'name' => isset( $row['name'] ) ? (string) $row['name'] : $id,
+					'name' => self::plain_text( isset( $row['name'] ) ? $row['name'] : '', $id ),
 				);
 			}
 
@@ -233,6 +250,16 @@ class Api_Client {
 	 * @return array|null|\WP_Error
 	 */
 	private function request( $method, $path, $body = null, $allow_not_found = false ) {
+		if ( ! self::is_usable_token( $this->token ) ) {
+			return new \WP_Error(
+				'mailerlite_auth',
+				__( 'MailerLite rejected the API token.', 'mediaron-fluentcart-mailerlite' ),
+				array(
+					'retryable' => false,
+				)
+			);
+		}
+
 		$url = self::BASE . ltrim( (string) $path, '/' );
 		if ( 0 !== strpos( $url, self::BASE ) ) {
 			return new \WP_Error( 'mailerlite_url', __( 'MailerLite request was blocked.', 'mediaron-fluentcart-mailerlite' ) );
@@ -347,6 +374,18 @@ class Api_Client {
 			return 0;
 		}
 		return min( $seconds, DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Plain text for a label that may be shown in the admin.
+	 *
+	 * @param mixed  $value    Raw value.
+	 * @param string $fallback Used when the value is empty after sanitizing.
+	 * @return string
+	 */
+	private static function plain_text( $value, $fallback ) {
+		$text = sanitize_text_field( (string) $value );
+		return '' === $text ? (string) $fallback : $text;
 	}
 
 	/**

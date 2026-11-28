@@ -27,10 +27,15 @@ class Settings {
 	 */
 	public static function token() {
 		if ( self::uses_constant() ) {
-			return trim( (string) MEDIARON_MAILERLITE_API_KEY );
+			$token = trim( (string) MEDIARON_MAILERLITE_API_KEY );
+		} else {
+			$stored = self::stored();
+			$token  = isset( $stored['apiKey'] ) ? trim( (string) $stored['apiKey'] ) : '';
 		}
-		$stored = self::stored();
-		return isset( $stored['apiKey'] ) ? trim( (string) $stored['apiKey'] ) : '';
+		if ( ! Api_Client::is_usable_token( $token ) ) {
+			return '';
+		}
+		return $token;
 	}
 
 	/**
@@ -48,11 +53,14 @@ class Settings {
 	 * @return bool
 	 */
 	public static function is_connected() {
+		if ( '' === self::token() ) {
+			return false;
+		}
 		if ( self::uses_constant() ) {
 			return true;
 		}
 		$stored = self::stored();
-		return ! empty( $stored['status'] ) && '' !== self::token();
+		return ! empty( $stored['status'] );
 	}
 
 	/**
@@ -102,6 +110,10 @@ class Settings {
 	 * @return void
 	 */
 	public static function save_token( $token ) {
+		$token = trim( (string) $token );
+		if ( ! Api_Client::is_usable_token( $token ) ) {
+			return;
+		}
 		$previous = self::token();
 		self::forget_groups( $previous );
 		fluent_cart_update_option(
@@ -149,7 +161,10 @@ class Settings {
 				if ( '' === $id ) {
 					continue;
 				}
-				$name           = isset( $group['name'] ) ? (string) $group['name'] : $id;
+				$name = isset( $group['name'] ) ? sanitize_text_field( (string) $group['name'] ) : '';
+				if ( '' === $name ) {
+					$name = $id;
+				}
 				$options[ $id ] = $name;
 				$known[ $id ]   = true;
 			}

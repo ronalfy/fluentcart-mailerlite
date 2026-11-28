@@ -100,21 +100,28 @@ class Integration extends BaseIntegrationManager {
 	 */
 	public function global_fields() {
 		$connected = Settings::is_connected();
-		$token     = Settings::token();
-		$masked    = $token ? Settings::mask( $token ) : '';
+		$masked    = '';
+		if ( $connected && ! Settings::uses_constant() && Plugin::current_user_can_manage() ) {
+			$token  = Settings::token();
+			$masked = $token ? Settings::mask( $token ) : '';
+		}
 
 		$description = __( 'Connect one MailerLite account. Customers are added to the groups you choose only after they check the checkout opt-in and the order is paid. Enable double opt-in in MailerLite if new subscribers should confirm by email. This plugin never resubscribes someone MailerLite has suppressed.', 'mediaron-fluentcart-mailerlite' );
 		if ( Settings::uses_constant() ) {
 			$description .= ' ' . __( 'The API token is set with the MEDIARON_MAILERLITE_API_KEY constant and is not shown here. Remove that constant to disconnect.', 'mediaron-fluentcart-mailerlite' );
 		}
 
-		$section = $connected
-			? sprintf(
+		if ( ! $connected ) {
+			$section = '';
+		} elseif ( '' !== $masked ) {
+			$section = sprintf(
 				/* translators: %s: masked API token. */
 				__( 'Connected. Token %s. Verify checks the token and refreshes groups. A failed check keeps the saved token.', 'mediaron-fluentcart-mailerlite' ),
 				$masked
-			)
-			: '';
+			);
+		} else {
+			$section = __( 'Connected. Verify checks the token and refreshes groups. A failed check keeps the saved token.', 'mediaron-fluentcart-mailerlite' );
+		}
 
 		return array(
 			'logo'               => $this->logo,
@@ -165,7 +172,10 @@ class Integration extends BaseIntegrationManager {
 			return $result;
 		}
 
-		$route  = (string) $request->get_route();
+		$route = (string) $request->get_route();
+		if ( 0 !== strpos( $route, '/fluent-cart/' ) ) {
+			return $result;
+		}
 		$suffix = '/integration/global-settings';
 		if ( strlen( $route ) < strlen( $suffix ) || substr( $route, -strlen( $suffix ) ) !== $suffix ) {
 			return $result;
@@ -276,10 +286,16 @@ class Integration extends BaseIntegrationManager {
 			);
 		}
 
-		$posted   = isset( $integration['apiKey'] ) ? trim( (string) $integration['apiKey'] ) : '';
+		$posted = isset( $integration['apiKey'] ) ? trim( (string) $integration['apiKey'] ) : '';
+		if ( '' !== $posted && ! Api_Client::is_usable_token( $posted ) ) {
+			return $this->save_error( __( 'Enter a MailerLite API token without spaces or line breaks.', 'mediaron-fluentcart-mailerlite' ), 422 );
+		}
 		$existing = Settings::stored();
 		$existing = isset( $existing['apiKey'] ) ? trim( (string) $existing['apiKey'] ) : '';
-		$token    = '' === $posted ? $existing : $posted;
+		if ( '' !== $existing && ! Api_Client::is_usable_token( $existing ) ) {
+			$existing = '';
+		}
+		$token = '' === $posted ? $existing : $posted;
 
 		if ( '' === $token ) {
 			return $this->save_error( __( 'Enter a MailerLite API token.', 'mediaron-fluentcart-mailerlite' ), 422 );

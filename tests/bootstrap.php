@@ -198,6 +198,50 @@ if ( ! function_exists( 'wp_unslash' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_hash' ) ) {
+	/**
+	 * Sign a string with the test key.
+	 *
+	 * @param string $data   Data to sign.
+	 * @param string $scheme Unused auth scheme.
+	 * @return string
+	 */
+	function wp_hash( $data, $scheme = 'auth' ) {
+		unset( $scheme );
+		return hash_hmac( 'sha256', (string) $data, 'mediaron-mailerlite-test-key' );
+	}
+}
+
+if ( ! function_exists( 'wp_create_nonce' ) ) {
+	/**
+	 * Build a deterministic nonce for tests.
+	 *
+	 * @param string $action Nonce action.
+	 * @return string
+	 */
+	function wp_create_nonce( $action = '-1' ) {
+		return substr( wp_hash( 'nonce|' . (string) $action ), 0, 12 );
+	}
+}
+
+if ( ! function_exists( 'wp_verify_nonce' ) ) {
+	/**
+	 * Accept only the nonce this bootstrap would create.
+	 *
+	 * @param string $nonce  Nonce.
+	 * @param string $action Nonce action.
+	 * @return int|false
+	 */
+	function wp_verify_nonce( $nonce, $action = '-1' ) {
+		$expected = wp_create_nonce( $action );
+		$nonce    = (string) $nonce;
+		if ( strlen( $nonce ) !== strlen( $expected ) ) {
+			return false;
+		}
+		return hash_equals( $expected, $nonce ) ? 1 : false;
+	}
+}
+
 require_once dirname( __DIR__ ) . '/includes/class-api-client.php';
 require_once dirname( __DIR__ ) . '/includes/class-job-manager.php';
 require_once dirname( __DIR__ ) . '/includes/class-consent.php';

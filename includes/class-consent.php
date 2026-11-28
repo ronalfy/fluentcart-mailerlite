@@ -27,6 +27,12 @@ class Consent {
 
 	const FIELD = 'mediaron_mailerlite_consent';
 
+	const NONCE_ACTION = 'mediaron_mailerlite_consent';
+
+	const NONCE_FIELD = 'mediaron_mailerlite_consent_nonce';
+
+	const SIGNATURE_FIELD = 'mediaron_mailerlite_consent_sig';
+
 	/**
 	 * Consent captured during this place-order request.
 	 *
@@ -200,8 +206,8 @@ class Consent {
 		$label   = self::clean_label( $label );
 		$source  = isset( $data['mediaron_mailerlite_consent_source'] ) ? sanitize_key( self::unslash_string( $data['mediaron_mailerlite_consent_source'] ) ) : '';
 		$allowed = array( 'checkout-block', 'checkout-shortcode', 'modal-checkout' );
-		if ( ! in_array( $source, $allowed, true ) ) {
-			$source = 'checkout';
+		if ( ! in_array( $source, $allowed, true ) || ! self::consent_proof_is_valid( $data, $label, $source ) ) {
+			return null;
 		}
 
 		return array(
@@ -297,20 +303,29 @@ class Consent {
 	 * @return array
 	 */
 	public static function erase_personal_data( $email_address, $page = 1 ) {
-		$orders  = self::orders_for_email( $email_address, $page );
-		$removed = false;
+		$orders          = self::orders_for_email( $email_address, $page );
+		$removed         = false;
+		$consent_removed = false;
 		foreach ( $orders as $order ) {
 			$consent_deleted = OrderMeta::query()->where( 'order_id', $order->id )->where( 'meta_key', self::META_KEY )->delete();
 			$feed_deleted    = OrderMeta::query()->where( 'order_id', $order->id )->where( 'meta_key', 'like', 'mediaron_mailerlite_feed_%' )->delete();
 			if ( $consent_deleted || $feed_deleted ) {
 				$removed = true;
 			}
+			if ( $consent_deleted ) {
+				$consent_removed = true;
+			}
+		}
+
+		$messages = array();
+		if ( $consent_removed ) {
+			$messages[] = __( 'MailerLite checkout consent stored on the order was removed. The person was not removed from MailerLite.', 'mediaron-fluentcart-mailerlite' );
 		}
 
 		return array(
 			'items_removed'  => $removed,
 			'items_retained' => false,
-			'messages'       => array(),
+			'messages'       => $messages,
 			'done'           => count( $orders ) < 20,
 		);
 	}
@@ -353,6 +368,8 @@ class Consent {
 				</label>
 				<input type="hidden" name="mediaron_mailerlite_consent_label" value="<?php echo esc_attr( $label ); ?>" />
 				<input type="hidden" name="mediaron_mailerlite_consent_source" value="<?php echo esc_attr( $source ); ?>" />
+				<input type="hidden" name="<?php echo esc_attr( self::NONCE_FIELD ); ?>" value="<?php echo esc_attr( wp_create_nonce( self::NONCE_ACTION ) ); ?>" />
+				<input type="hidden" name="<?php echo esc_attr( self::SIGNATURE_FIELD ); ?>" value="<?php echo esc_attr( self::consent_signature( $label, $source ) ); ?>" />
 			</div>
 		</div>
 		<?php
@@ -371,6 +388,43 @@ class Consent {
 			$label = self::clean_label( (string) $attributes['label'] );
 		}
 		return '' === $label ? self::default_label() : $label;
+	}
+
+	/**
+	 * Signature of the label and checkout surface that were rendered.
+	 *
+	 * @param string $label  Visible label.
+	 * @param string $source Checkout surface.
+	 * @return string
+	 */
+	private static function consent_signature( $label, $source ) {
+		return wp_hash( (string) $label . '|' . (string) $source );
+	}
+
+	/**
+	 * Whether this request carries the nonce and signature for the rendered label.
+	 *
+	 * @param array  $data   Request data.
+	 * @param string $label  Cleaned label.
+	 * @param string $source Allowed checkout surface.
+	 * @return bool
+	 */
+	private static function consent_proof_is_valid( array $data, $label, $source ) {
+		$nonce = isset( $data[ self::NONCE_FIELD ] ) ? $data[ self::NONCE_FIELD ] : '';
+		if ( is_array( $nonce ) || ! wp_verify_nonce( self::unslash_string( $nonce ), self::NONCE_ACTION ) ) {
+			return false;
+		}
+
+		$signature = isset( $data[ self::SIGNATURE_FIELD ] ) ? $data[ self::SIGNATURE_FIELD ] : '';
+		if ( is_array( $signature ) ) {
+			return false;
+		}
+		$signature = self::unslash_string( $signature );
+		$expected  = self::consent_signature( $label, $source );
+		if ( strlen( $signature ) !== strlen( $expected ) ) {
+			return false;
+		}
+		return hash_equals( $expected, $signature );
 	}
 
 	/**
