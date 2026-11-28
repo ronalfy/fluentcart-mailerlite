@@ -16,7 +16,7 @@ https://github.com/user-attachments/assets/ff9410fb-5ed6-43e6-88af-6b0aeda9462f
 
 ## Install
 
-1. Download [MailerLite for FluentCart](https://github.com/ronalfy/fluentcart-mailerlite/archive/refs/heads/main.zip).
+1. Download [MailerLite for FluentCart](https://github.com/ronalfy/fluentcart-mailerlite/releases/download/1.0.0/mediaron-fluentcart-mailerlite.zip).
 2. In WordPress, open **Plugins → Add New → Upload Plugin**.
 3. Choose the zip file, then click **Install Now** and **Activate**.
 
