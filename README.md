@@ -4,6 +4,8 @@ Add an optional MailerLite checkbox to FluentCart checkout. A customer is added 
 
 The checkbox starts unchecked, and an order can be placed without it. Renewal orders are skipped. Cancelling a subscription leaves the person on your MailerLite list. People MailerLite has marked unsubscribed, bounced, or junk are left unchanged. New subscribers follow the double opt-in setting in your MailerLite account.
 
+https://github.com/user-attachments/assets/ff9410fb-5ed6-43e6-88af-6b0aeda9462f
+
 ## Requirements
 
 - WordPress 6.5 or newer
