@@ -1,0 +1,54 @@
+.fct-integration-card.mediaron-fcml-card {
+	cursor: pointer;
+}
+
+.mediaron-fcml-settings-link {
+	display: inline-block;
+	margin-top: 8px;
+	color: var(--el-color-primary, #409eff);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	text-decoration: none;
+}
+
+.mediaron-fcml-settings-link:hover,
+.mediaron-fcml-settings-link:focus,
+.mediaron-fcml-back-link:hover,
+.mediaron-fcml-back-link:focus {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.integration_success_state:has(.mediaron-fcml-back-link) {
+	gap: 16px;
+}
+
+.integration_success_state:has(.mediaron-fcml-back-link) > p {
+	flex: 1 1 auto;
+	min-width: 0;
+	line-height: 1.5;
+}
+
+.integration_success_state:has(.mediaron-fcml-back-link) > div {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.integration_success_state:has(.mediaron-fcml-back-link) > div > * {
+	margin: 0;
+}
+
+.mediaron-fcml-back-link {
+	display: block;
+	width: fit-content;
+	margin-top: 8px;
+	color: var(--el-color-primary, #409eff);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.4;
+	text-decoration: none;
+}

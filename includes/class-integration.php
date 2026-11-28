@@ -44,6 +44,51 @@ class Integration extends BaseIntegrationManager {
 		add_action( 'fluent_cart/integration/save_global_integration_settings_mailerlite', array( $this, 'save_global' ) );
 		add_action( 'fluent_cart/integration/authenticate_global_credentials_mailerlite', array( $this, 'save_global' ) );
 		add_filter( 'rest_pre_dispatch', array( $this, 'serve_global_settings' ), 10, 3 );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_integrations_shortcut' ) );
+	}
+
+	/**
+	 * Link the MailerLite module card to the connection screen.
+	 *
+	 * FluentCart renders integration cards as static rows and ignores config_url.
+	 *
+	 * @return void
+	 */
+	public function enqueue_integrations_shortcut() {
+		if ( ! Plugin::current_user_can_manage() ) {
+			return;
+		}
+
+		$page = filter_input( INPUT_GET, 'page', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( 'fluent-cart' !== $page ) {
+			return;
+		}
+
+		$style_path = MEDIARON_FCML_DIR . 'assets/admin-integrations.css';
+		$style_ver  = file_exists( $style_path ) ? (string) filemtime( $style_path ) : MEDIARON_FCML_VERSION;
+
+		wp_enqueue_style(
+			'mediaron-fcml-integrations',
+			plugins_url( 'assets/admin-integrations.css', MEDIARON_FCML_FILE ),
+			array(),
+			$style_ver
+		);
+		wp_enqueue_script(
+			'mediaron-fcml-integrations',
+			plugins_url( 'assets/admin-integrations.js', MEDIARON_FCML_FILE ),
+			array(),
+			MEDIARON_FCML_VERSION,
+			true
+		);
+		wp_localize_script(
+			'mediaron-fcml-integrations',
+			'mediaronFcmlIntegrations',
+			array(
+				'title' => __( 'MailerLite', 'mediaron-fluentcart-mailerlite' ),
+				'hash'  => '#/integrations/mailerlite',
+				'label' => __( 'Settings', 'mediaron-fluentcart-mailerlite' ),
+			)
+		);
 	}
 
 	/**
@@ -121,6 +166,9 @@ class Integration extends BaseIntegrationManager {
 			);
 		} else {
 			$section = __( 'Connected. Verify checks the token and refreshes groups. A failed check keeps the saved token.', 'mediaron-fluentcart-mailerlite' );
+		}
+		if ( '' !== $section ) {
+			$section = esc_html( $section ) . ' ' . self::integrations_shortcut();
 		}
 
 		return array(
@@ -340,10 +388,29 @@ class Integration extends BaseIntegrationManager {
 			'code'    => 200,
 			'message' => '',
 			'body'    => array(
-				'message' => __( 'MailerLite is connected.', 'mediaron-fluentcart-mailerlite' ),
-				'status'  => true,
+				'message'      => __( 'MailerLite is connected.', 'mediaron-fluentcart-mailerlite' ),
+				'status'       => true,
+				'redirect_url' => self::integrations_url(),
 			),
 		);
+	}
+
+	/**
+	 * Integrations list, where global feeds are added.
+	 *
+	 * @return string
+	 */
+	private static function integrations_url() {
+		return admin_url( 'admin.php?page=fluent-cart#/integrations' );
+	}
+
+	/**
+	 * Link back to the integrations list. The connected note is inserted as HTML.
+	 *
+	 * @return string
+	 */
+	private static function integrations_shortcut() {
+		return '<a class="mediaron-fcml-back-link" href="' . esc_url( self::integrations_url() ) . '">' . esc_html__( 'Back to integrations', 'mediaron-fluentcart-mailerlite' ) . '</a>';
 	}
 
 	/**
