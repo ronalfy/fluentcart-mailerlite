@@ -11,7 +11,6 @@ mkdir -p "$dest"
 cp -R \
 	"$root/mediaron-fluentcart-mailerlite.php" \
 	"$root/uninstall.php" \
-	"$root/readme.txt" \
 	"$root/includes" \
 	"$root/assets" \
 	"$root/blocks" \
